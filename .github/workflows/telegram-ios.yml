@@ -1,0 +1,57 @@
+name: Telegram iOS source preflight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/telegram-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-ios-preflight
+  cancel-in-progress: true
+
+jobs:
+  source-preflight:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - name: Fetch official Telegram iOS source metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/TelegramMessenger/Telegram-iOS.git "$RUNNER_TEMP/telegram-ios"
+          cd "$RUNNER_TEMP/telegram-ios"
+          git sparse-checkout set build-system/Make
+          git rev-parse HEAD | tee "$RUNNER_TEMP/upstream-sha.txt"
+          python3 -m json.tool versions.json
+          test -f build-system/Make/Make.py
+          test -f .gitmodules
+          git ls-tree HEAD Telegram submodules third-party
+      - name: Inspect toolchain compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/telegram-ios"
+          sw_vers
+          uname -m
+          xcodebuild -version
+          swift --version
+          df -h .
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          v = json.loads(pathlib.Path("versions.json").read_text())
+          current = subprocess.check_output(["xcodebuild", "-version"], text=True).splitlines()[0]
+          expected = str(v["xcode"])
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("# Telegram iOS source preflight\n")
+              summary.write(f"- Upstream commit: {pathlib.Path(__import__('os').environ['RUNNER_TEMP'], 'upstream-sha.txt').read_text().strip()}\n")
+              summary.write(f"- App version: {v['app']}\n- Required Xcode: {expected}\n- Installed Xcode: {current}\n")
+              summary.write("- This is a source/toolchain check, not an app build.\n")
+          if current.split()[-1] != expected:
+              print(f"::warning::Upstream requires Xcode {expected}; available default is {current}. Select matching Xcode before building.")
+          PY
+          ls -d /Applications/Xcode*.app
