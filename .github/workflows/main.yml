@@ -1,0 +1,22 @@
+
+name: Test macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  test-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Check macOS
+        run: sw_vers
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Check Swift
+        run: swift --version
