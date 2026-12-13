@@ -9,7 +9,7 @@ on:
 
 jobs:
   test-macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Check macOS
